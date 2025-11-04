@@ -348,7 +348,122 @@ const product = await prisma.product.findFirst({
 
 ### 12) Quy tắc i18n vận hành
 - Tạo bản ghi: bắt buộc `vi`; tự sinh stub `en/zh/ko/ja`.
-- Admin UI: tab “Translations”, upsert theo locale.
+- Admin UI: tab "Translations", upsert theo locale.
 - Public: `?locale=xx`, fallback `vi` nếu thiếu.
+
+---
+
+### 13) Best Practices & Improvements (Cần bổ sung)
+
+#### 13.1) ENV & Secrets Management
+- ✅ Tạo `.env.example` với tất cả keys (không có giá trị thật).
+- ✅ Không commit `.env` (đã có trong `.gitignore`).
+- ⚠️ Di chuyển token Postman/GitHub trong `~/.cursor/mcp.json` ra ENV hoặc secret manager nếu repo shared.
+
+#### 13.2) Bootstrap Chuẩn (Bước 1)
+- ✅ `main.ts`: Bật `ValidationPipe` với `whitelist`, `forbidNonWhitelisted`, `transform`.
+- ✅ `main.ts`: Bật `Helmet` (security headers).
+- ✅ `main.ts`: Cấu hình `CORS` theo domain FE.
+- ✅ `main.ts`: Setup Swagger tại `/docs`.
+- ✅ Tạo `HealthController` với `GET /health` để smoke test.
+
+#### 13.3) Auth Improvements
+- ✅ **Seed Admin**: Tạo script `prisma/seed.ts` để tạo admin mẫu ban đầu.
+  - Username: `admin`, Password: `admin123` (dev only).
+  - Hash password bằng `bcrypt` với `BCRYPT_SALT_ROUNDS`.
+  - Thêm vào `package.json`: `"prisma": { "seed": "ts-node prisma/seed.ts" }`.
+  - Chạy: `npx prisma db seed` (sau migrate).
+- ✅ Swagger: Cấu hình Bearer Auth toàn cục cho nhóm `/admin/**`.
+
+#### 13.4) Prisma Improvements
+- ✅ Tạo `PrismaModule` + `PrismaService` (singleton) để inject vào các module.
+- ✅ `PrismaService` extends `PrismaClient`, implement `OnModuleInit` để auto-connect.
+- ✅ Thêm scripts npm:
+  - `prisma:generate`: `prisma generate`
+  - `prisma:migrate`: `prisma migrate dev`
+  - `prisma:studio`: `prisma studio`
+- ✅ Tạo `prisma/README.md` ngắn về migrate/generate workflow.
+
+#### 13.5) Upload Strategy (Quyết định sớm)
+- ✅ **Client Signed Upload** (Khuyến nghị):
+  - Endpoint: `POST /admin/uploads/signature` trả về:
+    ```json
+    {
+      "signature": "...",
+      "timestamp": 1234567890,
+      "cloudName": "xxx",
+      "apiKey": "xxx",
+      "folder": "tienthinh/products/dev"
+    }
+    ```
+  - FE upload trực tiếp lên Cloudinary với signature này.
+  - FE gửi URL về BE để lưu vào DB.
+  - **Ưu điểm**: Nhanh, giảm tải BE, tốt cho mobile.
+- ❌ **Server Upload** (Không dùng):
+  - FE gửi file → BE nhận → BE upload lên Cloudinary → BE lưu URL.
+  - **Nhược điểm**: Tốn băng thông BE, chậm hơn khi file lớn.
+
+#### 13.6) Error Handling
+- ✅ Tạo Global Exception Filter để format lỗi thống nhất:
+  ```json
+  {
+    "statusCode": 400,
+    "message": "Validation failed",
+    "error": "Bad Request",
+    "timestamp": "2024-01-01T00:00:00.000Z",
+    "path": "/admin/categories"
+  }
+  ```
+
+#### 13.7) Testing
+- ✅ **E2E Smoke Test** (tối thiểu):
+  - Test login → gọi 1 route admin (POST `/admin/categories`).
+  - Test public: GET `/categories` và `/products`.
+- ✅ **Unit Test** (tối thiểu):
+  - Test service logic upsert translations (transaction pattern).
+
+#### 13.8) CI/CD
+- ✅ Tạo GitHub Actions workflow:
+  - Jobs: `install` → `prisma generate` → `build` → `lint` → `e2e smoke`.
+  - ⚠️ Không chạy migrate against prod DB.
+
+#### 13.9) Documentation
+- ✅ Swagger: Thêm `@ApiTags`, `@ApiProperty` cho tất cả DTOs quan trọng.
+- ✅ `README.md`: Hướng dẫn:
+  - Cách chạy dev (`npm run start:dev`).
+  - Biến ENV tối thiểu (reference `.env.example`).
+  - Lệnh Prisma (`prisma:generate`, `prisma:migrate`, `prisma:studio`).
+  - Cách deploy (Render/Fly/EC2).
+
+#### 13.10) Response Format Chuẩn
+- ✅ Pagination response:
+  ```json
+  {
+    "data": [...],
+    "meta": {
+      "total": 100,
+      "page": 1,
+      "limit": 20,
+      "totalPages": 5
+    }
+  }
+  ```
+
+#### 13.11) Health Check
+- ✅ `GET /health` trả về:
+  ```json
+  {
+    "status": "ok",
+    "timestamp": "2024-01-01T00:00:00.000Z",
+    "uptime": 12345
+  }
+  ```
+
+---
+
+### 14) Notes
+- **Seed Admin**: Chỉ dùng trong dev/staging. Production nên tạo admin bằng migration hoặc script riêng, không commit password vào code.
+- **Upload**: Client signed upload là best practice cho Cloudinary, giảm tải BE và nhanh hơn.
+- **Testing**: Tối thiểu E2E smoke test cho login + 1 route admin, và unit test cho logic upsert translations.
 
 
